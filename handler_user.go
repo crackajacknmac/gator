@@ -47,3 +47,28 @@ func handlerRegister(s *state, cmd command) error {
 	fmt.Println(db_user)
 	return nil
 }
+
+
+func handlerReset(s *state, cmd command) error {
+	err := s.db.ResetUsers(context.Background())
+	if err != nil {
+		return err
+	}
+	fmt.Println("reset successful")
+	return nil
+}
+
+func handlerGet(s *state, cmd command) error {
+	ReturnedUsers, err := s.db.GetUsers(context.Background())
+	if err != nil {
+		return err
+	}
+	for _, user := range ReturnedUsers {
+		if s.state_ptr.CurrentUserName == user.Name {
+			fmt.Printf("* %v (current)\n", user.Name)
+		} else {
+		fmt.Printf("* %v\n", user.Name)
+		}
+	}
+	return nil
+} 

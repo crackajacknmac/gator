@@ -40,6 +40,8 @@ func main() {
 	new_command := commands{registry:make(map[string]func(*state, command) error)}
 	new_command.register("login", handlerLogin)
 	new_command.register("register", handlerRegister)
+	new_command.register("reset", handlerReset)
+	new_command.register("users", handlerGet) 
 	if len(os.Args) < 2 {
 		fmt.Println("not enough arguments")
 		os.Exit(1)
