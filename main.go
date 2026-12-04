@@ -43,8 +43,11 @@ func main() {
 	new_command.register("reset", handlerReset)
 	new_command.register("users", handlerGet) 
 	new_command.register("agg", handlerAgg)
-	new_command.register("addfeed", handlerAddFeed)
+	new_command.register("addfeed", middlewareLoggedIn(handlerAddFeed))
 	new_command.register("feeds", handlerListFeeds)
+	new_command.register("follow", middlewareLoggedIn(handlerFollow))
+	new_command.register("following", middlewareLoggedIn(handlerFollowing))
+	new_command.register("unfollow", middlewareLoggedIn(handlerUnfollow))
 	if len(os.Args) < 2 {
 		fmt.Println("not enough arguments")
 		os.Exit(1)
