@@ -48,6 +48,7 @@ func main() {
 	new_command.register("follow", middlewareLoggedIn(handlerFollow))
 	new_command.register("following", middlewareLoggedIn(handlerFollowing))
 	new_command.register("unfollow", middlewareLoggedIn(handlerUnfollow))
+	new_command.register("browse", middlewareLoggedIn(handlerBrowse))
 	if len(os.Args) < 2 {
 		fmt.Println("not enough arguments")
 		os.Exit(1)

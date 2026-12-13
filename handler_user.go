@@ -5,6 +5,10 @@ import (
 "fmt"
 "time"
 "context"
+"strings"
+"log"
+"strconv"
+"database/sql"
 "github.com/google/uuid"
 "github.com/crackajacknmac/gator/internal/database"
 )
@@ -75,11 +79,23 @@ func handlerGet(s *state, cmd command) error {
 
 
 func handlerAgg(s *state, cmd command) error {
-	feed, err := fetchFeed(context.Background(), "https://www.wagslane.dev/index.xml")
+	/*feed, err := fetchFeed(context.Background(), "https://www.wagslane.dev/index.xml")
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%+v\n", feed)
+	fmt.Printf("%+v\n", feed)*/
+	if len(cmd.cmd_needs) != 1 {
+		return errors.New("invalid number of commands; please enter a valid command and time duration")
+	}
+	timeparsed, time_err := time.ParseDuration(cmd.cmd_needs[0])
+	if time_err != nil {
+		return time_err
+	}
+	fmt.Printf("Collecting feeds every %v\n", cmd.cmd_needs[0])
+	ticker := time.NewTicker(timeparsed)
+	for ; ; <-ticker.C {
+		scraper(s)
+	}
 	return nil
 }
 
@@ -215,6 +231,95 @@ func handlerUnfollow(s *state, cmd command, user database.User) error {
 	err := s.db.UnfollowFeeds(context.Background(), unfollowParams)
 	if err != nil {
 		return err
+	}
+	return nil
+}
+
+
+func scraper(s *state) error {
+	fetched, fetch_err := s.db.GetNextFeedToFetch(context.Background())
+	if fetch_err != nil {
+		return fetch_err
+	}
+	mark_err := s.db.MarkFeedFetched(context.Background(), fetched.ID)
+	if mark_err != nil {
+		return mark_err
+	}
+	feed, feed_err := fetchFeed(context.Background(), fetched.Url)
+	if feed_err != nil {
+		return feed_err
+	}
+	for _, item := range feed.Channel.Item {
+		//fmt.Println(i.Title)
+		post_uuid := uuid.New()
+		timestamp := time.Now()
+		trimmed_desc := strings.TrimSpace(item.Description)
+		desc_validCheck := trimmed_desc != ""
+		PostParams := database.InsertPostParams{
+			ID:		post_uuid,
+			CreatedAt:	timestamp,
+			UpdatedAt:	timestamp,
+			Title:		item.Title,
+			Url:		item.Link,
+			Description:	sql.NullString{
+				String: trimmed_desc,
+				Valid: desc_validCheck,
+			},
+			PublishedAt:	parsePubDate(item.PubDate),
+			FeedID:		fetched.ID,
+		}
+		_, np_err := s.db.InsertPost(context.Background(), PostParams)
+		if np_err != nil {
+			if strings.Contains(np_err.Error(), "duplicate key value violates unique constraint") {
+				continue
+			}
+			log.Printf("%v: %v\n", item.Link, np_err)
+		}
+	}
+	return  nil
+}
+
+
+func parsePubDate(s string) sql.NullTime {
+	layouts := []string{time.RFC1123Z, time.RFC1123, time.RFC822Z, time.RFC3339 }
+	for _, layout := range layouts {
+		date, err := time.Parse(layout, s)
+		if err  == nil{
+			return sql.NullTime{
+				Time:	date, 
+				Valid:	true,
+			}
+		}
+	}
+	return sql.NullTime{}
+}
+
+
+func handlerBrowse(s *state, cmd command, user database.User) error {
+	if len(cmd.cmd_needs) > 1 {
+		return fmt.Errorf("usage: %s", cmd.name)
+	}
+	limit := int32(2)
+	if len(cmd.cmd_needs) == 1 {
+		conv_limit, conv_err := strconv.Atoi(cmd.cmd_needs[0])
+			if conv_err != nil {
+                        	return fmt.Errorf("%v: number invalid", cmd.cmd_needs[0])
+                	}
+		limit = int32(conv_limit)
+	}
+	posts, post_err := s.db.GetPostsForUser(context.Background(), database.GetPostsForUserParams{ UserID: user.ID, Limit: limit,})
+        	if post_err != nil {
+                	return post_err
+        	}
+	for _, post := range posts {
+		fmt.Printf("Title: %v\n", post.Title)
+		fmt.Printf("%v\n", post.Url)
+		if post.Description.Valid {
+			fmt.Printf("%v\n", post.Description.String)
+		}
+		if post.PublishedAt.Valid {
+			fmt.Printf("%v\n", post.PublishedAt.Time)
+		}
 	}
 	return nil
 }
